@@ -1,0 +1,73 @@
+services:
+  api:
+    build: .
+    image: week7-prod-api:latest
+    container_name: week7_api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      qdrant:
+        condition: service_started
+    networks:
+      - week7_net
+
+  worker:
+    build: .
+    image: week7-prod-api:latest
+    container_name: week7_worker
+    command: celery -A app.worker.celery_app worker --loglevel=info
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - week7_net
+
+  db:
+    image: postgres:16-alpine
+    container_name: week7_db
+    env_file:
+      - .env
+    volumes:
+      - week7_pg_data:/var/lib/postgresql/data
+      - ./sql/init_rls.sql:/docker-entrypoint-initdb.d/init_rls.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - week7_net
+
+  redis:
+    image: redis:7-alpine
+    container_name: week7_redis
+    networks:
+      - week7_net
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: week7_qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - week7_qdrant_data:/qdrant/storage
+    networks:
+      - week7_net
+
+volumes:
+  week7_pg_data:
+  week7_qdrant_data:
+
+networks:
+  week7_net:
+    driver: bridge
